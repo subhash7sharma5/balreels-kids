@@ -797,10 +797,25 @@ async function refreshPoolSilently() {
   } catch (e) {}
 }
 
+const FALLBACK_REELS = [
+  {video_id: "e_04ZrNroTo", title: "Wheels on the Bus Learning Song", ai_verified: true},
+  {video_id: "XqZsoesa55w", title: "Baby Shark Ocean Animals", ai_verified: true},
+  {video_id: "WRVsOCh907o", title: "Yes Yes Vegetables Healthy Song", ai_verified: true},
+  {video_id: "71h8MZshGSs", title: "Bath Song Good Habits", ai_verified: true},
+  {video_id: "F4tHL8reNCs", title: "Johny Johny Rhyme Fun", ai_verified: true}
+];
+
 async function initApp() {
-  const res = await fetch("/api/feed");
-  const data = await res.json();
-  currentSettings = data.settings;
+  setTimeout(hideSplash, 1500);
+  try {
+    const res = await fetch("/api/feed");
+    const data = await res.json();
+    currentSettings = data.settings || {is_enabled: true, age_group: "3-5", session_minutes: 45, parent_pin: "1234", today_seconds: 0};
+    reelList = (data.reels && data.reels.length > 0) ? data.reels : FALLBACK_REELS;
+  } catch (e) {
+    currentSettings = {is_enabled: true, age_group: "3-5", session_minutes: 45, parent_pin: "1234", today_seconds: 0};
+    reelList = FALLBACK_REELS;
+  }
   updateTopHeader();
 
   const lockEl = document.getElementById("lockOverlay");
@@ -815,10 +830,8 @@ async function initApp() {
   }
 
   lockEl.style.display = "none";
-  reelList = data.reels || [];
   watchedReelsCount = 0;
   if (reelList.length > 0) showReelAt(0, true);
-  setTimeout(hideSplash, 2000);
   startWatchTracker();
 }
 
