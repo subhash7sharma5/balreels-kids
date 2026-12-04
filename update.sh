@@ -1,5 +1,6 @@
 #!/bin/bash
+git pull --rebase
 git add .
-git commit -m "Auto update BalReels"
+git commit -m "Update from Mobile"
 git push
-echo "✅ Update live ho gaya! 1 minute mein sabhi users ke app mein naya update aa jayega."
+echo "✅ Update live ho gaya! 1 minute mein sabhi mobile apps mein aa jayega."
