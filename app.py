@@ -253,7 +253,7 @@ HTML_PAGE = """<!DOCTYPE html>
 <body>
 
 <div class="stage" id="appStage">
-  <div class="splash-screen" id="splashScreen">
+  <div class="splash-screen" id="splashScreen" style="display:none;">
     <div class="splash-icon">▶</div>
     <div class="splash-title">BalReels Kids</div>
     <div class="splash-sub">Safe & Smart Videos Load Ho Rahe Hain...</div>
@@ -805,7 +805,44 @@ const FALLBACK_REELS = [
   {video_id: "F4tHL8reNCs", title: "Johny Johny Rhyme Fun", ai_verified: true}
 ];
 
+const INSTANT_BOOT_REELS = [
+  {video_id: "e_04ZrNroTo", title: "Wheels on the Bus Learning Song", ai_verified: true},
+  {video_id: "XqZsoesa55w", title: "Baby Shark Ocean Animals", ai_verified: true},
+  {video_id: "WRVsOCh907o", title: "Yes Yes Vegetables Healthy Song", ai_verified: true},
+  {video_id: "71h8MZshGSs", title: "Bath Song Good Habits", ai_verified: true},
+  {video_id: "F4tHL8reNCs", title: "Johny Johny Rhyme Fun", ai_verified: true}
+];
+
 async function initApp() {
+  hideSplash();
+  currentSettings = {is_enabled: true, age_group: "3-5", session_minutes: 45, parent_pin: "1234", today_seconds: 0};
+  reelList = INSTANT_BOOT_REELS.slice();
+  watchedReelsCount = 0;
+  updateTopHeader();
+  showReelAt(0, true);
+  startWatchTracker();
+
+  try {
+    const res = await fetch("/api/feed?t=" + Date.now());
+    const data = await res.json();
+    if (data.settings) {
+      currentSettings = data.settings;
+      updateTopHeader();
+    }
+    const lockEl = document.getElementById("lockOverlay");
+    if (!currentSettings.is_enabled) {
+      if (ytPlayer && ytPlayer.pauseVideo) ytPlayer.pauseVideo();
+      lockEl.style.display = "flex";
+      lockEl.innerHTML = `<h2>⏸️ Abhi Videos Paused Hain</h2><p>Parents ne abhi screen time band rakha hai.<br>Chalu karne ke liye upar <b>🔒</b> button dabayein.</p>`;
+      return;
+    }
+    if (data.reels && data.reels.length > 0) {
+      reelList = data.reels;
+    }
+  } catch (e) {}
+}
+
+async function _oldInitDisabled() {
   setTimeout(hideSplash, 1500);
   try {
     const res = await fetch("/api/feed");
