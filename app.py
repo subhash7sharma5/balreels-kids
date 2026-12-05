@@ -842,36 +842,6 @@ async function initApp() {
   } catch (e) {}
 }
 
-async function _oldInitDisabled() {
-  setTimeout(hideSplash, 1500);
-  try {
-    const res = await fetch("/api/feed");
-    const data = await res.json();
-    currentSettings = data.settings || {is_enabled: true, age_group: "3-5", session_minutes: 45, parent_pin: "1234", today_seconds: 0};
-    reelList = (data.reels && data.reels.length > 0) ? data.reels : FALLBACK_REELS;
-  } catch (e) {
-    currentSettings = {is_enabled: true, age_group: "3-5", session_minutes: 45, parent_pin: "1234", today_seconds: 0};
-    reelList = FALLBACK_REELS;
-  }
-  updateTopHeader();
-
-  const lockEl = document.getElementById("lockOverlay");
-  if (!currentSettings.is_enabled) {
-    hideSplash();
-    if (ytPlayer && ytPlayer.pauseVideo) ytPlayer.pauseVideo();
-    lockEl.style.display = "flex";
-    lockEl.innerHTML = `
-      <h2>⏸️ Abhi Videos Paused Hain</h2>
-      <p>Parents ne abhi screen time band rakha hai.<br>Chalu karne ke liye upar <b>🔒</b> button dabayein.</p>`;
-    return;
-  }
-
-  lockEl.style.display = "none";
-  watchedReelsCount = 0;
-  if (reelList.length > 0) showReelAt(0, true);
-  startWatchTracker();
-}
-
 function updateTopHeader() {
   const mins = Math.floor((currentSettings.today_seconds || 0) / 60);
   document.getElementById("ageBadge").innerText = currentSettings.age_group + " Yrs";
@@ -1017,7 +987,7 @@ class BalReelsHandler(http.server.BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(raw)
         elif parsed.path == "/api/version":
-            self._send_json({"version": "9.0", "apk_url": os.getenv("APK_DOWNLOAD_URL", "")})
+            self._send_json({"version": "9.2", "apk_url": os.getenv("APK_DOWNLOAD_URL", "")})
         elif parsed.path == "/sw.js":
             raw = open("sw.js", "rb").read()
             self.send_response(200)
