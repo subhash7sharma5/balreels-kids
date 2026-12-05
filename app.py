@@ -73,7 +73,7 @@ HTML_PAGE = """<!DOCTYPE html>
   .splash-title { font-size: 1.45rem; font-weight: 900; margin-top: 14px; }
   .splash-sub { font-size: 0.85rem; color: #a5b4fc; margin-top: 6px; }
 
-  .yt-topbar {
+  .yt-topbar { z-index: 90 !important;
     position: absolute; top: 0; left: 0; right: 0; z-index: 40;
     display: flex; justify-content: space-between; align-items: center;
     padding: 14px 16px;
@@ -125,9 +125,9 @@ HTML_PAGE = """<!DOCTYPE html>
   }
   .pause-text { margin-top: 10px; font-size: 0.88rem; color: #e4e4e7; font-weight: 600; }
 
-  .gesture-shield { position: absolute; inset: 0; z-index: 22; cursor: pointer; }
+  .gesture-shield { position: absolute; inset: 0; z-index: 25; cursor: pointer; }
 
-  .yt-actions {
+  .yt-actions { z-index: 90 !important;
     position: absolute; right: 12px; bottom: 82px; z-index: 30;
     display: flex; flex-direction: column; align-items: center; gap: 15px;
   }
@@ -249,15 +249,19 @@ HTML_PAGE = """<!DOCTYPE html>
     border-radius: 8px; font-size: 0.72rem; font-weight: 700; cursor: pointer;
   }
 </style>
+<script>
+window.onerror = function(msg, url, line) {
+  var d = document.createElement("div");
+  d.style.cssText = "position:fixed;top:50px;left:10px;right:10px;z-index:99999;background:#dc2626;color:#fff;padding:10px;font-size:12px;border-radius:8px;";
+  d.innerText = "JS Error: " + msg + " (Line " + line + ")";
+  document.body.appendChild(d);
+};
+</script>
 </head>
 <body>
 
 <div class="stage" id="appStage">
-  <div class="splash-screen" id="splashScreen" style="display:none;">
-    <div class="splash-icon">▶</div>
-    <div class="splash-title">BalReels Kids</div>
-    <div class="splash-sub">Safe & Smart Videos Load Ho Rahe Hain...</div>
-  </div>
+  
 
   <div class="yt-topbar">
     <div class="yt-logo">▶ BalReels <span class="yt-badge" id="ageBadge">Kids</span></div>
@@ -730,6 +734,10 @@ function showReelAt(index, skipQuiz=false) {
     body: JSON.stringify({video_id: item.video_id, title: item.title})
   }).catch(() => {});
 
+  const wrap = document.getElementById("mainYtPlayer");
+  if (!ytReady && wrap && wrap.tagName === "DIV") {
+    wrap.innerHTML = `<iframe src="https://www.youtube-nocookie.com/embed/${item.video_id}?autoplay=1&controls=0&rel=0&playsinline=1&loop=1&playlist=${item.video_id}" allow="autoplay; encrypted-media" style="width:100%;height:100%;border:none;"></iframe>`;
+  }
   if (ytReady && ytPlayer && typeof ytPlayer.loadVideoById === "function") {
     ytPlayer.loadVideoById(item.video_id);
     if (isMuted) ytPlayer.mute(); else ytPlayer.unMute();
@@ -987,7 +995,7 @@ class BalReelsHandler(http.server.BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(raw)
         elif parsed.path == "/api/version":
-            self._send_json({"version": "9.2", "apk_url": os.getenv("APK_DOWNLOAD_URL", "")})
+            self._send_json({"version": "9.3", "apk_url": os.getenv("APK_DOWNLOAD_URL", "")})
         elif parsed.path == "/sw.js":
             raw = open("sw.js", "rb").read()
             self.send_response(200)
