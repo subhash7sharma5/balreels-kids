@@ -236,8 +236,11 @@ HTML_PAGE = r"""<!DOCTYPE html>
     </div>
   </div>
 
-  <div class="video-wrapper" id="videoWrapper">
-    <div id="mainYtPlayer"></div>
+  <div class="video-wrapper" id="wrap0" style="z-index:2;opacity:1;">
+    <div id="ytPlayer0"></div>
+  </div>
+  <div class="video-wrapper" id="wrap1" style="z-index:1;opacity:0;">
+    <div id="ytPlayer1"></div>
   </div>
 
   <div class="pause-curtain" id="pauseCurtain">
@@ -451,7 +454,9 @@ var currentIndex = 0;
 var watchedReelsCount = 0;
 var starsEarned = 0;
 var activeQuizItem = null;
-var ytPlayer = null;
+var players = [null, null];
+var playerReady = [false, false];
+var activeSlot = 0;
 var ytReady = false;
 var isPaused = false;
 var isMuted = false;
@@ -460,135 +465,73 @@ var timerInterval = null;
 var progressInterval = null;
 var fwAnimId = null;
 
-function speakText(txt) {
-  try {
-    if ("speechSynthesis" in window) {
-      window.speechSynthesis.cancel();
-      var u = new SpeechSynthesisUtterance(txt);
-      u.lang = "hi-IN";
-      u.rate = 0.94;
-      u.pitch = 1.08;
-      window.speechSynthesis.speak(u);
-    }
-  } catch (e) {}
-}
-
-function launchFireworks() {
-  var canvas = document.getElementById("fireworksCanvas");
-  var ctx = canvas.getContext("2d");
-  canvas.width = canvas.offsetWidth;
-  canvas.height = canvas.offsetHeight;
-  var colors = ["#ff0033", "#fde047", "#38bdf8", "#4ade80", "#f472b6", "#fb923c"];
-  var particles = [];
-
-  function burst(cx, cy) {
-    for (var i = 0; i < 45; i++) {
-      var angle = (Math.PI * 2 * i) / 45;
-      var speed = 2 + Math.random() * 5.5;
-      particles.push({
-        x: cx, y: cy,
-        vx: Math.cos(angle) * speed,
-        vy: Math.sin(angle) * speed,
-        alpha: 1,
-        color: colors[Math.floor(Math.random() * colors.length)],
-        size: 3 + Math.random() * 3
-      });
-    }
-  }
-
-  burst(canvas.width * 0.3, canvas.height * 0.32);
-  setTimeout(function() { burst(canvas.width * 0.72, canvas.height * 0.28); }, 350);
-  setTimeout(function() { burst(canvas.width * 0.5, canvas.height * 0.42); }, 700);
-
-  if (fwAnimId) cancelAnimationFrame(fwAnimId);
-  function animate() {
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    for (var i = 0; i < particles.length; i++) {
-      var p = particles[i];
-      p.x += p.vx;
-      p.y += p.vy;
-      p.vy += 0.08;
-      p.alpha -= 0.015;
-      if (p.alpha > 0) {
-        ctx.globalAlpha = p.alpha;
-        ctx.fillStyle = p.color;
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-    particles = particles.filter(function(p) { return p.alpha > 0; });
-    if (particles.length > 0) {
-      fwAnimId = requestAnimationFrame(animate);
-    } else {
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-    }
-  }
-  animate();
+function getActivePlayer() {
+  return players[activeSlot];
 }
 
 function onYouTubeIframeAPIReady() {
   ytReady = true;
   if (reelList.length > 0 && currentSettings.is_enabled) {
-    initSinglePlayer(reelList[0].video_id);
+    createDualPlayers(reelList[0].video_id, reelList[1 % reelList.length].video_id);
   }
 }
 
-function initSinglePlayer(firstVideoId) {
-  if (ytPlayer && typeof ytPlayer.loadVideoById === "function") {
-    ytPlayer.loadVideoById(firstVideoId);
-    return;
-  }
-  var wrap = document.getElementById("videoWrapper");
-  wrap.innerHTML = '<div id="mainYtPlayer"></div>';
-  ytPlayer = new YT.Player("mainYtPlayer", {
-    videoId: firstVideoId,
-    playerVars: {
-      autoplay: 1,
-      controls: 0,
-      disablekb: 1,
-      fs: 0,
-      rel: 0,
-      modestbranding: 1,
-      playsinline: 1,
-      iv_load_policy: 3
-    },
-    events: {
-      onReady: function(e) {
-        if (isMuted) e.target.mute(); else e.target.unMute();
-        e.target.playVideo();
-        startProgressBar();
+function createDualPlayers(firstId, secondId) {
+  [firstId, secondId].forEach(function(vid, slot) {
+    if (players[slot]) return;
+    players[slot] = new YT.Player("ytPlayer" + slot, {
+      videoId: vid,
+      playerVars: {
+        autoplay: slot === 0 ? 1 : 0,
+        controls: 0,
+        disablekb: 1,
+        fs: 0,
+        rel: 0,
+        modestbranding: 1,
+        playsinline: 1,
+        iv_load_policy: 3
       },
-      onStateChange: function(e) {
-        if (e.data === YT.PlayerState.PLAYING) {
-          document.getElementById("videoWrapper").classList.remove("switching");
+      events: {
+        onReady: function(e) {
+          playerReady[slot] = true;
+          if (slot === activeSlot) {
+            if (isMuted) e.target.mute(); else e.target.unMute();
+            e.target.playVideo();
+            startProgressBar();
+          } else {
+            e.target.mute();
+            e.target.cueVideoById(vid);
+          }
+        },
+        onStateChange: function(e) {
+          if (slot === activeSlot && e.data === YT.PlayerState.ENDED) {
+            e.target.seekTo(0);
+            e.target.playVideo();
+          }
+        },
+        onError: function() {
+          if (slot === activeSlot) nextReel(true);
         }
-        if (e.data === YT.PlayerState.ENDED) {
-          e.target.seekTo(0);
-          e.target.playVideo();
-        }
-      },
-      onError: function() {
-        nextReel(true);
       }
-    }
+    });
   });
 }
 
 function startProgressBar() {
   if (progressInterval) clearInterval(progressInterval);
   progressInterval = setInterval(function() {
-    if (!ytPlayer || typeof ytPlayer.getCurrentTime !== "function" || isPaused) return;
-    var dur = ytPlayer.getDuration() || 0;
-    var cur = ytPlayer.getCurrentTime() || 0;
+    var p = getActivePlayer();
+    if (!p || typeof p.getCurrentTime !== "function" || isPaused) return;
+    var dur = p.getDuration() || 0;
+    var cur = p.getCurrentTime() || 0;
     if (dur > 0) {
       document.getElementById("progressFill").style.width = Math.min(100, (cur / dur) * 100) + "%";
     }
-  }, 350);
+  }, 300);
 }
 
 function showMiniQuiz() {
-  if (ytPlayer && typeof ytPlayer.pauseVideo === "function") ytPlayer.pauseVideo();
+  var _p = getActivePlayer(); if (_p && typeof _p.pauseVideo === "function") _p.pauseVideo();
   var age = currentSettings.age_group || "3-5";
   var pool = QUIZZES[age] || QUIZZES["3-5"];
   activeQuizItem = pool[Math.floor(Math.random() * pool.length)];
@@ -684,9 +627,9 @@ function showReelAt(index, skipQuiz) {
   document.getElementById("pauseCurtain").classList.remove("active");
   document.getElementById("likeBtn").classList.remove("liked");
   document.getElementById("progressFill").style.width = "0%";
-  document.getElementById("videoWrapper").classList.add("switching");
 
   var item = reelList[currentIndex];
+  var nextItem = reelList[(currentIndex + 1) % reelList.length];
   document.getElementById("videoTitle").innerText = item.title;
   document.getElementById("channelName").innerText = "@KidsSafeLearn • " + currentSettings.age_group + " Yrs";
   document.getElementById("aiVerifiedTag").style.display = item.ai_verified ? "inline-block" : "none";
@@ -697,14 +640,40 @@ function showReelAt(index, skipQuiz) {
     body: JSON.stringify({video_id: item.video_id, title: item.title})
   }).catch(function() {});
 
-  if (ytReady && ytPlayer && typeof ytPlayer.loadVideoById === "function") {
-    ytPlayer.loadVideoById(item.video_id);
-    if (isMuted) ytPlayer.mute(); else ytPlayer.unMute();
-  } else if (ytReady) {
-    initSinglePlayer(item.video_id);
-  } else {
-    var wrap = document.getElementById("videoWrapper");
-    wrap.innerHTML = '<iframe src="https://www.youtube-nocookie.com/embed/' + item.video_id + '?autoplay=1&controls=0&rel=0&playsinline=1&loop=1&playlist=' + item.video_id + '" allow="autoplay; encrypted-media"></iframe>';
+  if (ytReady) {
+    if (!players[0] || !players[1]) {
+      createDualPlayers(item.video_id, nextItem.video_id);
+      return;
+    }
+    var prevSlot = activeSlot;
+    activeSlot = (watchedReelsCount === 1) ? 0 : (1 - activeSlot);
+    var standbySlot = 1 - activeSlot;
+
+    var curP = players[activeSlot];
+    var oldP = players[prevSlot];
+
+    if (prevSlot !== activeSlot && oldP && typeof oldP.pauseVideo === "function") {
+      oldP.mute();
+      oldP.pauseVideo();
+    }
+
+    document.getElementById("wrap" + activeSlot).style.zIndex = "2";
+    document.getElementById("wrap" + activeSlot).style.opacity = "1";
+    document.getElementById("wrap" + standbySlot).style.zIndex = "1";
+    document.getElementById("wrap" + standbySlot).style.opacity = "0";
+
+    if (curP && typeof curP.playVideo === "function") {
+      if (watchedReelsCount === 1) curP.loadVideoById(item.video_id);
+      if (isMuted) curP.mute(); else curP.unMute();
+      curP.playVideo();
+    }
+
+    // Pre-buffer next video silently in standby player
+    var nextP = players[standbySlot];
+    if (nextP && typeof nextP.cueVideoById === "function") {
+      nextP.mute();
+      nextP.cueVideoById(nextItem.video_id);
+    }
   }
 }
 
@@ -712,25 +681,27 @@ function nextReel(skipQuiz) { showReelAt(currentIndex + 1, skipQuiz); }
 function prevReel() { showReelAt(currentIndex - 1, true); }
 
 function togglePlayPause() {
-  if (!ytPlayer || typeof ytPlayer.pauseVideo !== "function") return;
+  var p = getActivePlayer();
+  if (!p || typeof p.pauseVideo !== "function") return;
   var curtain = document.getElementById("pauseCurtain");
   if (!isPaused) {
     isPaused = true;
-    ytPlayer.pauseVideo();
+    p.pauseVideo();
     curtain.classList.add("active");
   } else {
     isPaused = false;
     curtain.classList.remove("active");
-    if (!isMuted && ytPlayer.unMute) ytPlayer.unMute();
-    ytPlayer.playVideo();
+    if (!isMuted && p.unMute) p.unMute();
+    p.playVideo();
   }
 }
 
 function toggleSound(e) {
   if (e) e.stopPropagation();
   isMuted = !isMuted;
-  if (ytPlayer && typeof ytPlayer.mute === "function") {
-    if (isMuted) ytPlayer.mute(); else ytPlayer.unMute();
+  var p = getActivePlayer();
+  if (p && typeof p.mute === "function") {
+    if (isMuted) p.mute(); else p.unMute();
   }
   document.getElementById("soundIcon").innerText = isMuted ? "🔇" : "🔊";
   document.getElementById("soundLabel").innerText = isMuted ? "Muted" : "Sound";
@@ -745,7 +716,13 @@ function shareOnWhatsApp(e) {
   if (e) e.stopPropagation();
   var appUrl = window.location.origin;
   var text = "🧸 *BalReels Kids* — Bachhon ke liye 100% Safe, Ad-Free Learning Shorts App!\n\nAbhi kholein: " + appUrl;
-  window.location.href = "https://api.whatsapp.com/send?text=" + encodeURIComponent(text);
+  if (navigator.share) {
+    navigator.share({title: "BalReels Kids", text: text, url: appUrl}).catch(function() {});
+    return;
+  }
+  var waUrl = "https://api.whatsapp.com/send?text=" + encodeURIComponent(text);
+  var w = window.open(waUrl, "_blank");
+  if (!w) window.location.href = waUrl;
 }
 
 var touchStartY = 0;
@@ -783,7 +760,7 @@ function initApp() {
       }
       var lockEl = document.getElementById("lockOverlay");
       if (!currentSettings.is_enabled) {
-        if (ytPlayer && typeof ytPlayer.pauseVideo === "function") ytPlayer.pauseVideo();
+        var _p = getActivePlayer(); if (_p && typeof _p.pauseVideo === "function") _p.pauseVideo();
         lockEl.style.display = "flex";
         lockEl.innerHTML = '<h2>⏸️ Abhi Videos Paused Hain</h2><p>Parents ne abhi screen time band rakha hai.<br>Chalu karne ke liye upar <b>🔒</b> button dabayein.</p>';
         return;
@@ -823,7 +800,7 @@ function startWatchTracker() {
     var limitMins = currentSettings.session_minutes;
     if (limitMins > 0 && sessionSeconds >= limitMins * 60) {
       clearInterval(timerInterval);
-      if (ytPlayer && typeof ytPlayer.pauseVideo === "function") ytPlayer.pauseVideo();
+      var _p = getActivePlayer(); if (_p && typeof _p.pauseVideo === "function") _p.pauseVideo();
       var lockEl = document.getElementById("lockOverlay");
       lockEl.style.display = "flex";
       lockEl.innerHTML = '<h2>⏰ ' + limitMins + ' Minute Pure Ho Gaye!</h2><p>Parents ne jitna time set kiya tha wo pura ho gaya hai.<br>Dobara chalane ke liye upar <b>🔒</b> PIN dalein.</p>';
@@ -944,7 +921,7 @@ class BalReelsHandler(http.server.BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(raw)
         elif parsed.path == "/api/version":
-            self._send_json({"version": "9.4", "apk_url": os.getenv("APK_DOWNLOAD_URL", "")})
+            self._send_json({"version": "9.5", "apk_url": os.getenv("APK_DOWNLOAD_URL", "")})
         elif parsed.path == "/sw.js":
             raw = open("sw.js", "rb").read()
             self.send_response(200)
