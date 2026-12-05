@@ -1,10 +1,5 @@
 """
-BalReels v9.0 - Ultra-Smooth YouTube-Like Kids Shorts + Voice Quiz + Fireworks
-- Quiz triggers only after 15 Reels (no frequent interruption)
-- Speaks question aloud + accepts Voice Answer (SpeechRecognition) or Big Tap Buttons
-- Speaks feedback aloud: congratulates with full-screen Fireworks on right answer, or speaks correct answer on wrong
-- Direct 1-Tap WhatsApp Share button right on the main screen
-- Zero-cache service worker + ultra-fast pre-cached feed switching
+BalReels v9.4 - Clean Syntax-Verified Kids Shorts + Voice Quiz + Fireworks
 """
 import http.server
 import json
@@ -38,7 +33,7 @@ MANIFEST_JSON = {
     ]
 }
 
-HTML_PAGE = """<!DOCTYPE html>
+HTML_PAGE = r"""<!DOCTYPE html>
 <html lang="hi">
 <head>
 <meta charset="UTF-8">
@@ -46,7 +41,7 @@ HTML_PAGE = """<!DOCTYPE html>
 <meta name="theme-color" content="#000000">
 <meta name="mobile-web-app-capable" content="yes">
 <link rel="manifest" href="/manifest.json">
-<title>BalReels v9</title>
+<title>BalReels</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Roboto', system-ui, -apple-system, sans-serif; }
   html, body {
@@ -58,23 +53,8 @@ HTML_PAGE = """<!DOCTYPE html>
     position: relative; height: 100dvh; width: 100%; max-width: 480px; margin: auto;
     background: #000; overflow: hidden;
   }
-  .splash-screen {
-    position: absolute; inset: 0; z-index: 55;
-    background: radial-gradient(circle at center, #1e1b4b 0%, #09090b 100%);
-    display: flex; flex-direction: column; justify-content: center; align-items: center;
-    text-align: center; padding: 24px; transition: opacity 0.25s ease;
-  }
-  .splash-icon {
-    width: 80px; height: 80px; border-radius: 22px; background: #ff0033;
-    display: flex; align-items: center; justify-content: center; font-size: 2.4rem;
-    box-shadow: 0 10px 30px rgba(255,0,51,0.45); animation: bounce 1s infinite ease-in-out;
-  }
-  @keyframes bounce { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
-  .splash-title { font-size: 1.45rem; font-weight: 900; margin-top: 14px; }
-  .splash-sub { font-size: 0.85rem; color: #a5b4fc; margin-top: 6px; }
-
-  .yt-topbar { z-index: 90 !important;
-    position: absolute; top: 0; left: 0; right: 0; z-index: 40;
+  .yt-topbar {
+    position: absolute; top: 0; left: 0; right: 0; z-index: 90;
     display: flex; justify-content: space-between; align-items: center;
     padding: 14px 16px;
     background: linear-gradient(to bottom, rgba(0,0,0,0.75), transparent);
@@ -97,7 +77,6 @@ HTML_PAGE = """<!DOCTYPE html>
     color: #fff; border: 1px solid rgba(255,255,255,0.22);
     padding: 6px 12px; border-radius: 999px; font-size: 0.76rem; font-weight: 700; cursor: pointer;
   }
-
   .video-wrapper {
     position: absolute; inset: 0;
     transform: scale(1.24);
@@ -105,10 +84,7 @@ HTML_PAGE = """<!DOCTYPE html>
     pointer-events: none;
     transition: transform 0.14s ease-out, opacity 0.14s ease-out;
   }
-  .video-wrapper.switching {
-    opacity: 0.55;
-    transform: scale(1.20);
-  }
+  .video-wrapper.switching { opacity: 0.55; transform: scale(1.20); }
   .video-wrapper iframe { width: 100%; height: 100%; border: none; pointer-events: none; }
 
   .pause-curtain {
@@ -127,8 +103,8 @@ HTML_PAGE = """<!DOCTYPE html>
 
   .gesture-shield { position: absolute; inset: 0; z-index: 25; cursor: pointer; }
 
-  .yt-actions { z-index: 90 !important;
-    position: absolute; right: 12px; bottom: 82px; z-index: 30;
+  .yt-actions {
+    position: absolute; right: 12px; bottom: 82px; z-index: 90;
     display: flex; flex-direction: column; align-items: center; gap: 15px;
   }
   .action-item {
@@ -145,7 +121,7 @@ HTML_PAGE = """<!DOCTYPE html>
   .action-item.wa .action-circle { background: rgba(22, 163, 74, 0.88); }
 
   .yt-bottom-info {
-    position: absolute; left: 14px; right: 74px; bottom: 20px; z-index: 25;
+    position: absolute; left: 14px; right: 74px; bottom: 20px; z-index: 30;
     pointer-events: none;
   }
   .channel-row { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
@@ -170,19 +146,18 @@ HTML_PAGE = """<!DOCTYPE html>
   }
   .progress-fill { height: 100%; width: 0%; background: #ff0033; transition: width 0.35s linear; }
 
-  /* Voice-Guided Kid Quiz Overlay + Fireworks Canvas */
   .quiz-overlay {
-    position: absolute; inset: 0; z-index: 42;
+    position: absolute; inset: 0; z-index: 95;
     background: radial-gradient(circle at top, #1e1b4b, #09090b);
     display: none; flex-direction: column; justify-content: center; align-items: center;
     padding: 20px; text-align: center;
   }
   #fireworksCanvas {
     position: absolute; inset: 0; width: 100%; height: 100%;
-    pointer-events: none; z-index: 44;
+    pointer-events: none; z-index: 96;
   }
   .quiz-card {
-    position: relative; z-index: 45;
+    position: relative; z-index: 97;
     background: #18181b; border: 2px solid #6366f1; border-radius: 24px;
     padding: 22px 18px; width: 100%; max-width: 365px;
     box-shadow: 0 15px 35px rgba(0,0,0,0.65);
@@ -208,15 +183,15 @@ HTML_PAGE = """<!DOCTYPE html>
   .mic-status { font-size: 0.8rem; color: #f472b6; margin-top: 6px; min-height: 18px; font-weight: 600; }
 
   .lock-screen {
-    position: absolute; inset: 0; z-index: 45;
-    display: flex; flex-direction: column; justify-content: center;
+    position: absolute; inset: 0; z-index: 95;
+    display: none; flex-direction: column; justify-content: center;
     align-items: center; text-align: center; padding: 28px; background: #09090b;
   }
   .lock-screen h2 { color: #facc15; font-size: 1.35rem; margin-bottom: 10px; }
   .lock-screen p { color: #d4d4d8; font-size: 0.92rem; line-height: 1.5; }
 
   .modal {
-    display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.9); z-index: 60;
+    display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.92); z-index: 100;
     justify-content: center; align-items: center; padding: 14px;
   }
   .modal-card {
@@ -249,22 +224,12 @@ HTML_PAGE = """<!DOCTYPE html>
     border-radius: 8px; font-size: 0.72rem; font-weight: 700; cursor: pointer;
   }
 </style>
-<script>
-window.onerror = function(msg, url, line) {
-  var d = document.createElement("div");
-  d.style.cssText = "position:fixed;top:50px;left:10px;right:10px;z-index:99999;background:#dc2626;color:#fff;padding:10px;font-size:12px;border-radius:8px;";
-  d.innerText = "JS Error: " + msg + " (Line " + line + ")";
-  document.body.appendChild(d);
-};
-</script>
 </head>
 <body>
 
 <div class="stage" id="appStage">
-  
-
   <div class="yt-topbar">
-    <div class="yt-logo">▶ BalReels <span class="yt-badge" id="ageBadge">Kids</span></div>
+    <div class="yt-logo">▶ BalReels <span class="yt-badge" id="ageBadge">3-5 Yrs</span></div>
     <div style="display:flex;gap:8px;align-items:center;">
       <div class="star-pill" id="starPill">⭐ 0</div>
       <button class="parent-pill" id="parentPill" onclick="openPinPrompt()">🔒 0m</button>
@@ -301,16 +266,16 @@ window.onerror = function(msg, url, line) {
     <div class="channel-row">
       <div class="avatar">K</div>
       <span class="channel-name" id="channelName">@KidsSafeLearn</span>
-      <span class="ai-tag" id="aiVerifiedTag" style="display:none;">✓ AI Safe</span>
+      <span class="ai-tag" id="aiVerifiedTag">✓ AI Safe</span>
     </div>
-    <div class="yt-title" id="videoTitle">Loading...</div>
+    <div class="yt-title" id="videoTitle">Wheels on the Bus Learning Song</div>
   </div>
 
   <div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
 
   <canvas id="fireworksCanvas"></canvas>
   <div id="quizOverlay" class="quiz-overlay"></div>
-  <div id="lockOverlay" class="lock-screen" style="display:none;"></div>
+  <div id="lockOverlay" class="lock-screen"></div>
 </div>
 
 <!-- Parent PIN & Control Dashboard -->
@@ -398,9 +363,17 @@ window.onerror = function(msg, url, line) {
 
 <script src="https://www.youtube.com/iframe_api"></script>
 <script>
-const QUIZ_INTERVAL = 15; // Ask quiz only after every 15 Reels!
+var QUIZ_INTERVAL = 15;
 
-const QUIZZES = {
+var INSTANT_BOOT_REELS = [
+  {video_id: "e_04ZrNroTo", title: "Wheels on the Bus Learning Song", ai_verified: true},
+  {video_id: "XqZsoesa55w", title: "Baby Shark Ocean Animals", ai_verified: true},
+  {video_id: "WRVsOCh907o", title: "Yes Yes Vegetables Healthy Song", ai_verified: true},
+  {video_id: "71h8MZshGSs", title: "Bath Song Good Habits", ai_verified: true},
+  {video_id: "F4tHL8reNCs", title: "Johny Johny Rhyme Fun", ai_verified: true}
+];
+
+var QUIZZES = {
   "3-5": [
     {
       q: "🐘 Haathi ke kitne pair hote hain?",
@@ -472,26 +445,26 @@ const QUIZZES = {
   ]
 };
 
-let currentSettings = {};
-let reelList = [];
-let currentIndex = 0;
-let watchedReelsCount = 0;
-let starsEarned = 0;
-let activeQuizItem = null;
-let ytPlayer = null;
-let ytReady = false;
-let isPaused = false;
-let isMuted = false;
-let sessionSeconds = 0;
-let timerInterval = null;
-let progressInterval = null;
-let fwAnimId = null;
+var currentSettings = {is_enabled: true, age_group: "3-5", session_minutes: 45, parent_pin: "1234", today_seconds: 0};
+var reelList = INSTANT_BOOT_REELS.slice();
+var currentIndex = 0;
+var watchedReelsCount = 0;
+var starsEarned = 0;
+var activeQuizItem = null;
+var ytPlayer = null;
+var ytReady = false;
+var isPaused = false;
+var isMuted = false;
+var sessionSeconds = 0;
+var timerInterval = null;
+var progressInterval = null;
+var fwAnimId = null;
 
 function speakText(txt) {
   try {
     if ("speechSynthesis" in window) {
       window.speechSynthesis.cancel();
-      const u = new SpeechSynthesisUtterance(txt);
+      var u = new SpeechSynthesisUtterance(txt);
       u.lang = "hi-IN";
       u.rate = 0.94;
       u.pitch = 1.08;
@@ -501,18 +474,17 @@ function speakText(txt) {
 }
 
 function launchFireworks() {
-  const canvas = document.getElementById("fireworksCanvas");
-  const ctx = canvas.getContext("2d");
+  var canvas = document.getElementById("fireworksCanvas");
+  var ctx = canvas.getContext("2d");
   canvas.width = canvas.offsetWidth;
   canvas.height = canvas.offsetHeight;
-
-  const colors = ["#ff0033", "#fde047", "#38bdf8", "#4ade80", "#f472b6", "#fb923c"];
-  let particles = [];
+  var colors = ["#ff0033", "#fde047", "#38bdf8", "#4ade80", "#f472b6", "#fb923c"];
+  var particles = [];
 
   function burst(cx, cy) {
-    for (let i = 0; i < 45; i++) {
-      const angle = (Math.PI * 2 * i) / 45;
-      const speed = 2 + Math.random() * 5.5;
+    for (var i = 0; i < 45; i++) {
+      var angle = (Math.PI * 2 * i) / 45;
+      var speed = 2 + Math.random() * 5.5;
       particles.push({
         x: cx, y: cy,
         vx: Math.cos(angle) * speed,
@@ -525,13 +497,14 @@ function launchFireworks() {
   }
 
   burst(canvas.width * 0.3, canvas.height * 0.32);
-  setTimeout(() => burst(canvas.width * 0.72, canvas.height * 0.28), 350);
-  setTimeout(() => burst(canvas.width * 0.5, canvas.height * 0.42), 700);
+  setTimeout(function() { burst(canvas.width * 0.72, canvas.height * 0.28); }, 350);
+  setTimeout(function() { burst(canvas.width * 0.5, canvas.height * 0.42); }, 700);
 
   if (fwAnimId) cancelAnimationFrame(fwAnimId);
   function animate() {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-    particles.forEach(p => {
+    for (var i = 0; i < particles.length; i++) {
+      var p = particles[i];
       p.x += p.vx;
       p.y += p.vy;
       p.vy += 0.08;
@@ -543,8 +516,8 @@ function launchFireworks() {
         ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
         ctx.fill();
       }
-    });
-    particles = particles.filter(p => p.alpha > 0);
+    }
+    particles = particles.filter(function(p) { return p.alpha > 0; });
     if (particles.length > 0) {
       fwAnimId = requestAnimationFrame(animate);
     } else {
@@ -552,14 +525,6 @@ function launchFireworks() {
     }
   }
   animate();
-}
-
-function hideSplash() {
-  const sp = document.getElementById("splashScreen");
-  if (sp && sp.style.display !== "none") {
-    sp.style.opacity = "0";
-    setTimeout(() => { sp.style.display = "none"; }, 250);
-  }
 }
 
 function onYouTubeIframeAPIReady() {
@@ -570,10 +535,12 @@ function onYouTubeIframeAPIReady() {
 }
 
 function initSinglePlayer(firstVideoId) {
-  if (ytPlayer) {
+  if (ytPlayer && typeof ytPlayer.loadVideoById === "function") {
     ytPlayer.loadVideoById(firstVideoId);
     return;
   }
+  var wrap = document.getElementById("videoWrapper");
+  wrap.innerHTML = '<div id="mainYtPlayer"></div>';
   ytPlayer = new YT.Player("mainYtPlayer", {
     videoId: firstVideoId,
     playerVars: {
@@ -587,15 +554,13 @@ function initSinglePlayer(firstVideoId) {
       iv_load_policy: 3
     },
     events: {
-      onReady: (e) => {
-        hideSplash();
+      onReady: function(e) {
         if (isMuted) e.target.mute(); else e.target.unMute();
         e.target.playVideo();
         startProgressBar();
       },
-      onStateChange: (e) => {
+      onStateChange: function(e) {
         if (e.data === YT.PlayerState.PLAYING) {
-          hideSplash();
           document.getElementById("videoWrapper").classList.remove("switching");
         }
         if (e.data === YT.PlayerState.ENDED) {
@@ -603,7 +568,7 @@ function initSinglePlayer(firstVideoId) {
           e.target.playVideo();
         }
       },
-      onError: () => {
+      onError: function() {
         nextReel(true);
       }
     }
@@ -612,10 +577,10 @@ function initSinglePlayer(firstVideoId) {
 
 function startProgressBar() {
   if (progressInterval) clearInterval(progressInterval);
-  progressInterval = setInterval(() => {
+  progressInterval = setInterval(function() {
     if (!ytPlayer || typeof ytPlayer.getCurrentTime !== "function" || isPaused) return;
-    const dur = ytPlayer.getDuration() || 0;
-    const cur = ytPlayer.getCurrentTime() || 0;
+    var dur = ytPlayer.getDuration() || 0;
+    var cur = ytPlayer.getCurrentTime() || 0;
     if (dur > 0) {
       document.getElementById("progressFill").style.width = Math.min(100, (cur / dur) * 100) + "%";
     }
@@ -623,24 +588,23 @@ function startProgressBar() {
 }
 
 function showMiniQuiz() {
-  if (ytPlayer && ytPlayer.pauseVideo) ytPlayer.pauseVideo();
-  const age = currentSettings.age_group || "3-5";
-  const pool = QUIZZES[age] || QUIZZES["3-5"];
+  if (ytPlayer && typeof ytPlayer.pauseVideo === "function") ytPlayer.pauseVideo();
+  var age = currentSettings.age_group || "3-5";
+  var pool = QUIZZES[age] || QUIZZES["3-5"];
   activeQuizItem = pool[Math.floor(Math.random() * pool.length)];
 
-  const overlay = document.getElementById("quizOverlay");
+  var overlay = document.getElementById("quizOverlay");
   overlay.style.display = "flex";
-  overlay.innerHTML = `
-    <div class="quiz-card">
-      <h3>🧠 Chhota Dimag Test!</h3>
-      <button class="speak-again-btn" onclick="speakCurrentQuestion()">🔊 Sawaal Dobara Sunein</button>
-      <div class="quiz-q">${activeQuizItem.q}</div>
-      <button class="quiz-btn" onclick="evaluateQuizAnswer(${activeQuizItem.ans === 0})">${activeQuizItem.opts[0]}</button>
-      <button class="quiz-btn" onclick="evaluateQuizAnswer(${activeQuizItem.ans === 1})">${activeQuizItem.opts[1]}</button>
-      <button class="mic-btn" onclick="startVoiceAnswer()">🎤 Bolkar Jawab Dein</button>
-      <div class="mic-status" id="micStatus"></div>
-    </div>
-  `;
+  overlay.innerHTML =
+    '<div class="quiz-card">' +
+      '<h3>🧠 Chhota Dimag Test!</h3>' +
+      '<button class="speak-again-btn" onclick="speakCurrentQuestion()">🔊 Sawaal Dobara Sunein</button>' +
+      '<div class="quiz-q">' + activeQuizItem.q + '</div>' +
+      '<button class="quiz-btn" onclick="evaluateQuizAnswer(' + (activeQuizItem.ans === 0) + ')">' + activeQuizItem.opts[0] + '</button>' +
+      '<button class="quiz-btn" onclick="evaluateQuizAnswer(' + (activeQuizItem.ans === 1) + ')">' + activeQuizItem.opts[1] + '</button>' +
+      '<button class="mic-btn" onclick="startVoiceAnswer()">🎤 Bolkar Jawab Dein</button>' +
+      '<div class="mic-status" id="micStatus"></div>' +
+    '</div>';
   speakCurrentQuestion();
 }
 
@@ -649,49 +613,49 @@ function speakCurrentQuestion() {
 }
 
 function startVoiceAnswer() {
-  const statusEl = document.getElementById("micStatus");
-  const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+  var statusEl = document.getElementById("micStatus");
+  var SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SpeechRec) {
     if (statusEl) statusEl.innerText = "Is phone mein mic support nahi hai, upar button dabayein.";
     return;
   }
-  const rec = new SpeechRec();
+  var rec = new SpeechRec();
   rec.lang = "hi-IN";
   rec.interimResults = false;
   if (statusEl) statusEl.innerText = "🎙️ Sun raha hoon... apna jawab bolein!";
-  rec.onresult = (e) => {
-    const spoken = (e.results[0][0].transcript || "").toLowerCase();
+  rec.onresult = function(e) {
+    var spoken = (e.results[0][0].transcript || "").toLowerCase();
     if (statusEl) statusEl.innerText = "Aapne kaha: " + spoken;
-    const isRight = activeQuizItem.keywords.some(k => spoken.includes(k));
+    var isRight = activeQuizItem.keywords.some(function(k) { return spoken.indexOf(k) !== -1; });
     evaluateQuizAnswer(isRight);
   };
-  rec.onerror = () => {
+  rec.onerror = function() {
     if (statusEl) statusEl.innerText = "Aawaz saaf nahi aayi, dobara bolein ya button dabayein.";
   };
   rec.start();
 }
 
 function evaluateQuizAnswer(isCorrect) {
-  const overlay = document.getElementById("quizOverlay");
+  var overlay = document.getElementById("quizOverlay");
   if (isCorrect) {
     starsEarned += 1;
     document.getElementById("starPill").innerText = "⭐ " + starsEarned;
     speakText(activeQuizItem.rightMsg);
     launchFireworks();
-    overlay.innerHTML = `
-      <div class="quiz-card" style="border-color:#fde047;">
-        <h3>🎉 Congratulations! +1 Star!</h3>
-        <p style="color:#fef08a;font-size:1rem;margin-bottom:16px;line-height:1.45;">${activeQuizItem.rightMsg}</p>
-        <button class="save-btn" style="width:100%;" onclick="closeQuizAndPlay()">Agli Video Chalayein ▶</button>
-      </div>`;
+    overlay.innerHTML =
+      '<div class="quiz-card" style="border-color:#fde047;">' +
+        '<h3>🎉 Congratulations! +1 Star!</h3>' +
+        '<p style="color:#fef08a;font-size:1rem;margin-bottom:16px;line-height:1.45;">' + activeQuizItem.rightMsg + '</p>' +
+        '<button class="save-btn" style="width:100%;" onclick="closeQuizAndPlay()">Agli Video Chalayein ▶</button>' +
+      '</div>';
   } else {
     speakText(activeQuizItem.wrongMsg);
-    overlay.innerHTML = `
-      <div class="quiz-card" style="border-color:#f87171;">
-        <h3>❌ Galat Jawab!</h3>
-        <p style="color:#fecaca;font-size:1rem;margin-bottom:16px;line-height:1.45;">${activeQuizItem.wrongMsg}</p>
-        <button class="save-btn" style="width:100%;" onclick="closeQuizAndPlay()">Koi Baat Nahi, Aage Badhein ▶</button>
-      </div>`;
+    overlay.innerHTML =
+      '<div class="quiz-card" style="border-color:#f87171;">' +
+        '<h3>❌ Galat Jawab!</h3>' +
+        '<p style="color:#fecaca;font-size:1rem;margin-bottom:16px;line-height:1.45;">' + activeQuizItem.wrongMsg + '</p>' +
+        '<button class="save-btn" style="width:100%;" onclick="closeQuizAndPlay()">Koi Baat Nahi, Aage Badhein ▶</button>' +
+      '</div>';
   }
 }
 
@@ -700,10 +664,9 @@ function closeQuizAndPlay() {
   showReelAt(currentIndex + 1, true);
 }
 
-function showReelAt(index, skipQuiz=false) {
+function showReelAt(index, skipQuiz) {
   if (!reelList.length) return;
 
-  // Trigger quiz only after every 15 Reels!
   if (!skipQuiz && watchedReelsCount > 0 && watchedReelsCount % QUIZ_INTERVAL === 0) {
     watchedReelsCount++;
     showMiniQuiz();
@@ -723,35 +686,34 @@ function showReelAt(index, skipQuiz=false) {
   document.getElementById("progressFill").style.width = "0%";
   document.getElementById("videoWrapper").classList.add("switching");
 
-  const item = reelList[currentIndex];
+  var item = reelList[currentIndex];
   document.getElementById("videoTitle").innerText = item.title;
-  document.getElementById("channelName").innerText = `@KidsSafeLearn • ${currentSettings.age_group} Yrs`;
+  document.getElementById("channelName").innerText = "@KidsSafeLearn • " + currentSettings.age_group + " Yrs";
   document.getElementById("aiVerifiedTag").style.display = item.ai_verified ? "inline-block" : "none";
 
   fetch("/api/history", {
     method: "POST",
     headers: {"Content-Type": "application/json"},
     body: JSON.stringify({video_id: item.video_id, title: item.title})
-  }).catch(() => {});
+  }).catch(function() {});
 
-  const wrap = document.getElementById("mainYtPlayer");
-  if (!ytReady && wrap && wrap.tagName === "DIV") {
-    wrap.innerHTML = `<iframe src="https://www.youtube-nocookie.com/embed/${item.video_id}?autoplay=1&controls=0&rel=0&playsinline=1&loop=1&playlist=${item.video_id}" allow="autoplay; encrypted-media" style="width:100%;height:100%;border:none;"></iframe>`;
-  }
   if (ytReady && ytPlayer && typeof ytPlayer.loadVideoById === "function") {
     ytPlayer.loadVideoById(item.video_id);
     if (isMuted) ytPlayer.mute(); else ytPlayer.unMute();
   } else if (ytReady) {
     initSinglePlayer(item.video_id);
+  } else {
+    var wrap = document.getElementById("videoWrapper");
+    wrap.innerHTML = '<iframe src="https://www.youtube-nocookie.com/embed/' + item.video_id + '?autoplay=1&controls=0&rel=0&playsinline=1&loop=1&playlist=' + item.video_id + '" allow="autoplay; encrypted-media"></iframe>';
   }
 }
 
-function nextReel(skipQuiz=false) { showReelAt(currentIndex + 1, skipQuiz); }
+function nextReel(skipQuiz) { showReelAt(currentIndex + 1, skipQuiz); }
 function prevReel() { showReelAt(currentIndex - 1, true); }
 
 function togglePlayPause() {
   if (!ytPlayer || typeof ytPlayer.pauseVideo !== "function") return;
-  const curtain = document.getElementById("pauseCurtain");
+  var curtain = document.getElementById("pauseCurtain");
   if (!isPaused) {
     isPaused = true;
     ytPlayer.pauseVideo();
@@ -765,121 +727,106 @@ function togglePlayPause() {
 }
 
 function toggleSound(e) {
-  e.stopPropagation();
+  if (e) e.stopPropagation();
   isMuted = !isMuted;
-  if (ytPlayer) {
-    isMuted ? ytPlayer.mute() : ytPlayer.unMute();
+  if (ytPlayer && typeof ytPlayer.mute === "function") {
+    if (isMuted) ytPlayer.mute(); else ytPlayer.unMute();
   }
   document.getElementById("soundIcon").innerText = isMuted ? "🔇" : "🔊";
   document.getElementById("soundLabel").innerText = isMuted ? "Muted" : "Sound";
 }
 
 function toggleLike(e) {
-  e.stopPropagation();
+  if (e) e.stopPropagation();
   document.getElementById("likeBtn").classList.toggle("liked");
 }
 
 function shareOnWhatsApp(e) {
   if (e) e.stopPropagation();
-  const appUrl = window.location.origin;
-  const text = "🧸 *BalReels Kids* — Bachhon ke liye 100% Safe, Ad-Free Learning Shorts App!\n\nAbhi kholein: " + appUrl;
+  var appUrl = window.location.origin;
+  var text = "🧸 *BalReels Kids* — Bachhon ke liye 100% Safe, Ad-Free Learning Shorts App!\n\nAbhi kholein: " + appUrl;
   window.location.href = "https://api.whatsapp.com/send?text=" + encodeURIComponent(text);
 }
 
-let touchStartY = 0;
-const shield = document.getElementById("gestureShield");
-shield.addEventListener("touchstart", (e) => { touchStartY = e.touches[0].clientY; }, {passive: true});
-shield.addEventListener("touchend", (e) => {
-  const dy = e.changedTouches[0].clientY - touchStartY;
-  if (dy < -42) nextReel();
+var touchStartY = 0;
+var shield = document.getElementById("gestureShield");
+shield.addEventListener("touchstart", function(e) { touchStartY = e.touches[0].clientY; }, {passive: true});
+shield.addEventListener("touchend", function(e) {
+  var dy = e.changedTouches[0].clientY - touchStartY;
+  if (dy < -42) nextReel(false);
   else if (dy > 42) prevReel();
   else if (Math.abs(dy) < 12) togglePlayPause();
 });
-shield.addEventListener("click", (e) => { if (e.pointerType === "mouse") togglePlayPause(); });
+shield.addEventListener("click", function(e) { if (e.pointerType === "mouse") togglePlayPause(); });
 
-async function refreshPoolSilently() {
-  try {
-    const res = await fetch("/api/feed");
-    const data = await res.json();
-    if (data.reels && data.reels.length > 0) reelList = data.reels;
-  } catch (e) {}
+function refreshPoolSilently() {
+  fetch("/api/feed?t=" + Date.now())
+    .then(function(r) { return r.json(); })
+    .then(function(data) {
+      if (data.reels && data.reels.length > 0) reelList = data.reels;
+    })
+    .catch(function() {});
 }
 
-const FALLBACK_REELS = [
-  {video_id: "e_04ZrNroTo", title: "Wheels on the Bus Learning Song", ai_verified: true},
-  {video_id: "XqZsoesa55w", title: "Baby Shark Ocean Animals", ai_verified: true},
-  {video_id: "WRVsOCh907o", title: "Yes Yes Vegetables Healthy Song", ai_verified: true},
-  {video_id: "71h8MZshGSs", title: "Bath Song Good Habits", ai_verified: true},
-  {video_id: "F4tHL8reNCs", title: "Johny Johny Rhyme Fun", ai_verified: true}
-];
-
-const INSTANT_BOOT_REELS = [
-  {video_id: "e_04ZrNroTo", title: "Wheels on the Bus Learning Song", ai_verified: true},
-  {video_id: "XqZsoesa55w", title: "Baby Shark Ocean Animals", ai_verified: true},
-  {video_id: "WRVsOCh907o", title: "Yes Yes Vegetables Healthy Song", ai_verified: true},
-  {video_id: "71h8MZshGSs", title: "Bath Song Good Habits", ai_verified: true},
-  {video_id: "F4tHL8reNCs", title: "Johny Johny Rhyme Fun", ai_verified: true}
-];
-
-async function initApp() {
-  hideSplash();
-  currentSettings = {is_enabled: true, age_group: "3-5", session_minutes: 45, parent_pin: "1234", today_seconds: 0};
-  reelList = INSTANT_BOOT_REELS.slice();
+function initApp() {
   watchedReelsCount = 0;
   updateTopHeader();
   showReelAt(0, true);
   startWatchTracker();
 
-  try {
-    const res = await fetch("/api/feed?t=" + Date.now());
-    const data = await res.json();
-    if (data.settings) {
-      currentSettings = data.settings;
-      updateTopHeader();
-    }
-    const lockEl = document.getElementById("lockOverlay");
-    if (!currentSettings.is_enabled) {
-      if (ytPlayer && ytPlayer.pauseVideo) ytPlayer.pauseVideo();
-      lockEl.style.display = "flex";
-      lockEl.innerHTML = `<h2>⏸️ Abhi Videos Paused Hain</h2><p>Parents ne abhi screen time band rakha hai.<br>Chalu karne ke liye upar <b>🔒</b> button dabayein.</p>`;
-      return;
-    }
-    if (data.reels && data.reels.length > 0) {
-      reelList = data.reels;
-    }
-  } catch (e) {}
+  fetch("/api/feed?t=" + Date.now())
+    .then(function(res) { return res.json(); })
+    .then(function(data) {
+      if (data.settings) {
+        currentSettings = data.settings;
+        updateTopHeader();
+      }
+      var lockEl = document.getElementById("lockOverlay");
+      if (!currentSettings.is_enabled) {
+        if (ytPlayer && typeof ytPlayer.pauseVideo === "function") ytPlayer.pauseVideo();
+        lockEl.style.display = "flex";
+        lockEl.innerHTML = '<h2>⏸️ Abhi Videos Paused Hain</h2><p>Parents ne abhi screen time band rakha hai.<br>Chalu karne ke liye upar <b>🔒</b> button dabayein.</p>';
+        return;
+      }
+      lockEl.style.display = "none";
+      if (data.reels && data.reels.length > 0) {
+        reelList = data.reels;
+      }
+    })
+    .catch(function() {});
 }
 
 function updateTopHeader() {
-  const mins = Math.floor((currentSettings.today_seconds || 0) / 60);
-  document.getElementById("ageBadge").innerText = currentSettings.age_group + " Yrs";
+  var mins = Math.floor((currentSettings.today_seconds || 0) / 60);
+  document.getElementById("ageBadge").innerText = (currentSettings.age_group || "3-5") + " Yrs";
   document.getElementById("parentPill").innerText = "🔒 " + mins + "m";
 }
 
 function startWatchTracker() {
   if (timerInterval) clearInterval(timerInterval);
   sessionSeconds = 0;
-  timerInterval = setInterval(async () => {
+  timerInterval = setInterval(function() {
     if (!currentSettings.is_enabled || isPaused) return;
     sessionSeconds += 10;
-    const resp = await fetch("/api/heartbeat", {
+    fetch("/api/heartbeat", {
       method: "POST",
       headers: {"Content-Type": "application/json"},
       body: JSON.stringify({seconds: 10})
-    });
-    const d = await resp.json();
-    currentSettings.today_seconds = d.today_seconds;
-    updateTopHeader();
+    })
+    .then(function(r) { return r.json(); })
+    .then(function(d) {
+      currentSettings.today_seconds = d.today_seconds;
+      updateTopHeader();
+    })
+    .catch(function() {});
 
-    const limitMins = currentSettings.session_minutes;
+    var limitMins = currentSettings.session_minutes;
     if (limitMins > 0 && sessionSeconds >= limitMins * 60) {
       clearInterval(timerInterval);
-      if (ytPlayer && ytPlayer.pauseVideo) ytPlayer.pauseVideo();
-      const lockEl = document.getElementById("lockOverlay");
+      if (ytPlayer && typeof ytPlayer.pauseVideo === "function") ytPlayer.pauseVideo();
+      var lockEl = document.getElementById("lockOverlay");
       lockEl.style.display = "flex";
-      lockEl.innerHTML = `
-        <h2>⏰ ${limitMins} Minute Pure Ho Gaye!</h2>
-        <p>Parents ne jitna time set kiya tha wo pura ho gaya hai.<br>Dobara chalane ke liye upar <b>🔒</b> PIN dalein.</p>`;
+      lockEl.innerHTML = '<h2>⏰ ' + limitMins + ' Minute Pure Ho Gaye!</h2><p>Parents ne jitna time set kiya tha wo pura ho gaya hai.<br>Dobara chalane ke liye upar <b>🔒</b> PIN dalein.</p>';
     }
   }, 10000);
 }
@@ -903,37 +850,39 @@ function switchTab(tab) {
   if (tab === "history") loadWatchHistory();
 }
 
-async function loadWatchHistory() {
-  const box = document.getElementById("historyList");
+function loadWatchHistory() {
+  var box = document.getElementById("historyList");
   box.innerHTML = "Loading...";
-  const res = await fetch("/api/history");
-  const data = await res.json();
-  if (!data.items || !data.items.length) {
-    box.innerHTML = "<p style='font-size:0.8rem;color:#71717a;'>Aaj abhi tak koi video nahi dekhi gayi.</p>";
-    return;
-  }
-  box.innerHTML = data.items.map(it => `
-    <div class="hist-item">
-      <div class="hist-title"><b>[${it.time}]</b> ${it.title}</div>
-      ${it.blocked
-        ? "<span style='font-size:0.72rem;color:#f87171;font-weight:700;'>Blocked</span>"
-        : `<button class="blk-btn" onclick="blockVideo('${it.video_id}', this)">🚫 Block</button>`}
-    </div>
-  `).join("");
+  fetch("/api/history")
+    .then(function(r) { return r.json(); })
+    .then(function(data) {
+      if (!data.items || !data.items.length) {
+        box.innerHTML = "<p style='font-size:0.8rem;color:#71717a;'>Aaj abhi tak koi video nahi dekhi gayi.</p>";
+        return;
+      }
+      box.innerHTML = data.items.map(function(it) {
+        return '<div class="hist-item"><div class="hist-title"><b>[' + it.time + ']</b> ' + it.title + '</div>' +
+          (it.blocked
+            ? "<span style='font-size:0.72rem;color:#f87171;font-weight:700;'>Blocked</span>"
+            : '<button class="blk-btn" onclick="blockVideo(\'' + it.video_id + '\', this)">🚫 Block</button>') +
+          '</div>';
+      }).join("");
+    });
 }
 
-async function blockVideo(vid, btn) {
-  await fetch("/api/block", {
+function blockVideo(vid, btn) {
+  fetch("/api/block", {
     method: "POST",
     headers: {"Content-Type": "application/json"},
     body: JSON.stringify({video_id: vid})
+  }).then(function() {
+    btn.outerHTML = "<span style='font-size:0.72rem;color:#f87171;font-weight:700;'>Blocked</span>";
+    reelList = reelList.filter(function(r) { return r.video_id !== vid; });
   });
-  btn.outerHTML = "<span style='font-size:0.72rem;color:#f87171;font-weight:700;'>Blocked</span>";
-  reelList = reelList.filter(r => r.video_id !== vid);
 }
 
 function verifyPin() {
-  const entered = document.getElementById("pinInput").value.trim();
+  var entered = document.getElementById("pinInput").value.trim();
   if (entered === currentSettings.parent_pin) {
     document.getElementById("pinStep").style.display = "none";
     document.getElementById("settingsStep").style.display = "block";
@@ -942,32 +891,32 @@ function verifyPin() {
     document.getElementById("ageGroup").value = currentSettings.age_group;
     document.getElementById("topicFilter").value = currentSettings.topic_filter || "all";
     document.getElementById("sessionMinutes").value = String(currentSettings.session_minutes);
-    const mins = Math.floor((currentSettings.today_seconds || 0) / 60);
-    document.getElementById("parentReport").innerText =
-      `📊 Aaj Bachhe Ne Kul ${mins} Minute Video Dekha Hai.`;
+    var mins = Math.floor((currentSettings.today_seconds || 0) / 60);
+    document.getElementById("parentReport").innerText = "📊 Aaj Bachhe Ne Kul " + mins + " Minute Video Dekha Hai.";
   } else {
     alert("❌ Galat PIN! Default PIN 1234 hai.");
   }
 }
 
-async function saveParentSettings() {
-  const payload = {
+function saveParentSettings() {
+  var payload = {
     is_enabled: document.getElementById("isEnabled").value === "1",
     age_group: document.getElementById("ageGroup").value,
     topic_filter: document.getElementById("topicFilter").value,
     session_minutes: parseInt(document.getElementById("sessionMinutes").value, 10),
     new_pin: document.getElementById("newPin").value.trim()
   };
-  await fetch("/api/settings", {
+  fetch("/api/settings", {
     method: "POST",
     headers: {"Content-Type": "application/json"},
     body: JSON.stringify(payload)
+  }).then(function() {
+    closeModal();
+    initApp();
   });
-  closeModal();
-  initApp();
 }
 
-if ("serviceWorker" in navigator) { navigator.serviceWorker.register("/sw.js").catch(()=>{}); }
+if ("serviceWorker" in navigator) { navigator.serviceWorker.register("/sw.js").catch(function() {}); }
 initApp();
 </script>
 </body>
@@ -995,7 +944,7 @@ class BalReelsHandler(http.server.BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(raw)
         elif parsed.path == "/api/version":
-            self._send_json({"version": "9.3", "apk_url": os.getenv("APK_DOWNLOAD_URL", "")})
+            self._send_json({"version": "9.4", "apk_url": os.getenv("APK_DOWNLOAD_URL", "")})
         elif parsed.path == "/sw.js":
             raw = open("sw.js", "rb").read()
             self.send_response(200)
@@ -1055,8 +1004,5 @@ if __name__ == "__main__":
     start_background_harvester(s["age_group"], s["topic_filter"])
     socketserver.TCPServer.allow_reuse_address = True
     with socketserver.TCPServer(("0.0.0.0", PORT), BalReelsHandler) as httpd:
-        print("================================================")
-        print("▶ BalReels v9.0 (Voice Quiz + Fireworks + Fast) LIVE!")
-        print(f"🌐 Port: {PORT}")
-        print("================================================")
+        print("▶ BalReels v9.4 LIVE!")
         httpd.serve_forever()
