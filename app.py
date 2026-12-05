@@ -1,5 +1,5 @@
 """
-BalReels v10.0 - TubeMate-Speed Native Embed Preloader + Instant Share + 15-Reel Voice Quiz
+BalReels v10.1 - Fast Dual-Player Preload + Tap-to-Pause + Direct APK WhatsApp Share
 """
 import http.server
 import json
@@ -78,17 +78,27 @@ HTML_PAGE = r"""<!DOCTYPE html>
     padding: 6px 12px; border-radius: 999px; font-size: 0.76rem; font-weight: 700; cursor: pointer;
   }
 
-  /* 3-Slot Native YouTube Frame Stack (Zero-Lag TubeMate Speed) */
-  .frame-slot {
+  .video-wrapper {
     position: absolute; inset: 0;
-    transform: scale(1.25);
+    transform: scale(1.24);
     transform-origin: center center;
     pointer-events: none;
-    transition: opacity 0.08s linear;
   }
-  .frame-slot iframe {
-    width: 100%; height: 100%; border: none; pointer-events: none;
+  .video-wrapper iframe { width: 100%; height: 100%; border: none; pointer-events: none; }
+
+  .pause-curtain {
+    position: absolute; inset: 0; z-index: 80;
+    background: rgba(0, 0, 0, 0.68); backdrop-filter: blur(6px);
+    display: none; flex-direction: column; align-items: center; justify-content: center;
+    pointer-events: none;
   }
+  .pause-curtain.active { display: flex; }
+  .pause-circle {
+    width: 76px; height: 76px; border-radius: 50%;
+    background: rgba(255, 255, 255, 0.22); border: 2px solid rgba(255,255,255,0.5);
+    display: flex; align-items: center; justify-content: center; font-size: 2.2rem;
+  }
+  .pause-text { margin-top: 10px; font-size: 0.9rem; color: #f4f4f5; font-weight: 700; }
 
   .gesture-shield {
     position: absolute; inset: 0; z-index: 100; cursor: pointer;
@@ -133,14 +143,12 @@ HTML_PAGE = r"""<!DOCTYPE html>
     display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
   }
 
-  .toast-msg {
-    position: fixed; top: 64px; left: 50%; transform: translateX(-50%);
-    background: #16a34a; color: #fff; padding: 8px 16px; border-radius: 999px;
-    font-size: 0.82rem; font-weight: 700; z-index: 9999; display: none;
-    box-shadow: 0 4px 15px rgba(0,0,0,0.6);
+  .progress-track {
+    position: absolute; bottom: 0; left: 0; right: 0; height: 3px;
+    background: rgba(255,255,255,0.2); z-index: 300;
   }
+  .progress-fill { height: 100%; width: 0%; background: #ff0033; transition: width 0.3s linear; }
 
-  /* Quiz + Fireworks */
   .quiz-overlay {
     position: absolute; inset: 0; z-index: 700;
     background: radial-gradient(circle at top, #1e1b4b, #09090b);
@@ -221,8 +229,6 @@ HTML_PAGE = r"""<!DOCTYPE html>
 </head>
 <body>
 
-<div class="toast-msg" id="toastMsg">Link Copied!</div>
-
 <div class="stage" id="appStage">
   <div class="yt-topbar">
     <div class="yt-logo">▶ BalReels <span class="yt-badge" id="ageBadge">3-5 Yrs</span></div>
@@ -232,10 +238,18 @@ HTML_PAGE = r"""<!DOCTYPE html>
     </div>
   </div>
 
-  <!-- 3 Native Pre-buffered Slots -->
-  <div class="frame-slot" id="slot0" style="z-index:3;opacity:1;"></div>
-  <div class="frame-slot" id="slot1" style="z-index:2;opacity:0;"></div>
-  <div class="frame-slot" id="slot2" style="z-index:1;opacity:0;"></div>
+  <!-- Dual Pre-buffered Players (Instant 0ms Switch, Low Memory) -->
+  <div class="video-wrapper" id="wrap0" style="z-index:2;opacity:1;">
+    <div id="ytPlayer0"></div>
+  </div>
+  <div class="video-wrapper" id="wrap1" style="z-index:1;opacity:0;">
+    <div id="ytPlayer1"></div>
+  </div>
+
+  <div class="pause-curtain" id="pauseCurtain">
+    <div class="pause-circle">▶️</div>
+    <div class="pause-text">Tap karke chalayein</div>
+  </div>
 
   <div class="gesture-shield" id="gestureShield"></div>
 
@@ -248,7 +262,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
       <div class="action-circle" id="soundIcon">🔊</div>
       <span id="soundLabel">Sound</span>
     </div>
-    <div class="action-item wa" id="outerShareBtn" onclick="shareOnWhatsApp(event)">
+    <div class="action-item wa" onclick="shareOnWhatsApp(event)">
       <div class="action-circle">📲</div>
       <span>Share</span>
     </div>
@@ -262,6 +276,8 @@ HTML_PAGE = r"""<!DOCTYPE html>
     </div>
     <div class="yt-title" id="videoTitle">Wheels on the Bus Learning Song</div>
   </div>
+
+  <div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
 
   <canvas id="fireworksCanvas"></canvas>
   <div id="quizOverlay" class="quiz-overlay"></div>
@@ -351,6 +367,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
   </div>
 </div>
 
+<script src="https://www.youtube.com/iframe_api"></script>
 <script>
 var QUIZ_INTERVAL = 15;
 
@@ -440,40 +457,78 @@ var currentIndex = 0;
 var watchedReelsCount = 0;
 var starsEarned = 0;
 var activeQuizItem = null;
+var players = [null, null];
+var activeSlot = 0;
+var ytReady = false;
+var isPaused = false;
 var isMuted = false;
 var sessionSeconds = 0;
 var timerInterval = null;
+var progressInterval = null;
 var fwAnimId = null;
 
-function showToast(msg) {
-  var t = document.getElementById("toastMsg");
-  t.innerText = msg;
-  t.style.display = "block";
-  setTimeout(function() { t.style.display = "none"; }, 2500);
+function getActivePlayer() {
+  return players[activeSlot];
 }
 
-function buildEmbedUrl(videoId, autoplay) {
-  var muteParam = (autoplay && !isMuted) ? "0" : "1";
-  return "https://www.youtube.com/embed/" + videoId +
-    "?autoplay=" + (autoplay ? "1" : "0") +
-    "&mute=" + muteParam +
-    "&controls=0&rel=0&modestbranding=1&playsinline=1&loop=1&playlist=" + videoId +
-    "&enablejsapi=1";
+function onYouTubeIframeAPIReady() {
+  ytReady = true;
+  if (reelList.length > 0 && currentSettings.is_enabled) {
+    createDualPlayers(reelList[0].video_id, reelList[1 % reelList.length].video_id);
+  }
 }
 
-function renderThreeSlots(idx) {
-  var len = reelList.length;
-  var curItem = reelList[idx % len];
-  var next1 = reelList[(idx + 1) % len];
-  var next2 = reelList[(idx + 2) % len];
+function createDualPlayers(firstId, secondId) {
+  [firstId, secondId].forEach(function(vid, slot) {
+    if (players[slot]) return;
+    players[slot] = new YT.Player("ytPlayer" + slot, {
+      videoId: vid,
+      playerVars: {
+        autoplay: slot === 0 ? 1 : 0,
+        controls: 0,
+        disablekb: 1,
+        fs: 0,
+        rel: 0,
+        modestbranding: 1,
+        playsinline: 1,
+        iv_load_policy: 3
+      },
+      events: {
+        onReady: function(e) {
+          if (slot === activeSlot) {
+            if (isMuted) e.target.mute(); else e.target.unMute();
+            e.target.playVideo();
+            startProgressBar();
+          } else {
+            e.target.mute();
+            e.target.cueVideoById(vid);
+          }
+        },
+        onStateChange: function(e) {
+          if (slot === activeSlot && e.data === YT.PlayerState.ENDED) {
+            e.target.seekTo(0);
+            e.target.playVideo();
+          }
+        },
+        onError: function() {
+          if (slot === activeSlot) nextReel(true);
+        }
+      }
+    });
+  });
+}
 
-  // Slot 0: Active playing video
-  var s0 = document.getElementById("slot0");
-  s0.innerHTML = '<iframe id="activeFrame" src="' + buildEmbedUrl(curItem.video_id, true) + '" allow="autoplay; encrypted-media"></iframe>';
-
-  // Slot 1 & Slot 2: Pre-warmed in background so next 2 swipes are 0ms instant!
-  document.getElementById("slot1").innerHTML = '<iframe src="' + buildEmbedUrl(next1.video_id, false) + '" allow="autoplay; encrypted-media"></iframe>';
-  document.getElementById("slot2").innerHTML = '<iframe src="' + buildEmbedUrl(next2.video_id, false) + '" allow="autoplay; encrypted-media"></iframe>';
+function startProgressBar() {
+  if (progressInterval) clearInterval(progressInterval);
+  progressInterval = setInterval(function() {
+    var p = getActivePlayer();
+    if (!p || typeof p.getCurrentTime !== "function" || isPaused) return;
+    var dur = p.getDuration() || 0;
+    var cur = p.getCurrentTime() || 0;
+    if (dur > 0) {
+      document.getElementById("progressFill").style.width = Math.min(100, (cur / dur) * 100) + "%";
+    }
+  }, 300);
 }
 
 function speakText(txt) {
@@ -543,15 +598,9 @@ function launchFireworks() {
   animate();
 }
 
-function pauseActiveIframe() {
-  var f = document.getElementById("activeFrame");
-  if (f && f.contentWindow) {
-    f.contentWindow.postMessage('{"event":"command","func":"pauseVideo","args":""}', '*');
-  }
-}
-
 function showMiniQuiz() {
-  pauseActiveIframe();
+  var _p = getActivePlayer();
+  if (_p && typeof _p.pauseVideo === "function") _p.pauseVideo();
   var age = currentSettings.age_group || "3-5";
   var pool = QUIZZES[age] || QUIZZES["3-5"];
   activeQuizItem = pool[Math.floor(Math.random() * pool.length)];
@@ -643,31 +692,84 @@ function showReelAt(index, skipQuiz) {
     refreshPoolSilently();
   }
   currentIndex = index;
+  isPaused = false;
+  document.getElementById("pauseCurtain").classList.remove("active");
   document.getElementById("likeBtn").classList.remove("liked");
+  document.getElementById("progressFill").style.width = "0%";
 
   var item = reelList[currentIndex];
+  var nextItem = reelList[(currentIndex + 1) % reelList.length];
   document.getElementById("videoTitle").innerText = item.title;
   document.getElementById("channelName").innerText = "@KidsSafeLearn • " + currentSettings.age_group + " Yrs";
   document.getElementById("aiVerifiedTag").style.display = item.ai_verified ? "inline-block" : "none";
-
-  renderThreeSlots(currentIndex);
 
   fetch("/api/history", {
     method: "POST",
     headers: {"Content-Type": "application/json"},
     body: JSON.stringify({video_id: item.video_id, title: item.title})
   }).catch(function() {});
+
+  if (ytReady) {
+    if (!players[0] || !players[1]) {
+      createDualPlayers(item.video_id, nextItem.video_id);
+      return;
+    }
+    var prevSlot = activeSlot;
+    activeSlot = (watchedReelsCount === 1) ? 0 : (1 - activeSlot);
+    var standbySlot = 1 - activeSlot;
+
+    var curP = players[activeSlot];
+    var oldP = players[prevSlot];
+
+    if (prevSlot !== activeSlot && oldP && typeof oldP.pauseVideo === "function") {
+      oldP.mute();
+      oldP.pauseVideo();
+    }
+
+    document.getElementById("wrap" + activeSlot).style.zIndex = "2";
+    document.getElementById("wrap" + activeSlot).style.opacity = "1";
+    document.getElementById("wrap" + standbySlot).style.zIndex = "1";
+    document.getElementById("wrap" + standbySlot).style.opacity = "0";
+
+    if (curP && typeof curP.playVideo === "function") {
+      if (watchedReelsCount === 1) curP.loadVideoById(item.video_id);
+      if (isMuted) curP.mute(); else curP.unMute();
+      curP.playVideo();
+    }
+
+    var nextP = players[standbySlot];
+    if (nextP && typeof nextP.cueVideoById === "function") {
+      nextP.mute();
+      nextP.cueVideoById(nextItem.video_id);
+    }
+  }
 }
 
 function nextReel(skipQuiz) { showReelAt(currentIndex + 1, skipQuiz); }
 function prevReel() { showReelAt(currentIndex - 1, true); }
 
+function togglePlayPause() {
+  var p = getActivePlayer();
+  if (!p || typeof p.pauseVideo !== "function") return;
+  var curtain = document.getElementById("pauseCurtain");
+  if (!isPaused) {
+    isPaused = true;
+    p.pauseVideo();
+    curtain.classList.add("active");
+  } else {
+    isPaused = false;
+    curtain.classList.remove("active");
+    if (!isMuted && p.unMute) p.unMute();
+    p.playVideo();
+  }
+}
+
 function toggleSound(e) {
   if (e) e.stopPropagation();
   isMuted = !isMuted;
-  var f = document.getElementById("activeFrame");
-  if (f && f.contentWindow) {
-    f.contentWindow.postMessage('{"event":"command","func":"' + (isMuted ? 'mute' : 'unMute') + '","args":""}', '*');
+  var p = getActivePlayer();
+  if (p && typeof p.mute === "function") {
+    if (isMuted) p.mute(); else p.unMute();
   }
   document.getElementById("soundIcon").innerText = isMuted ? "🔇" : "🔊";
   document.getElementById("soundLabel").innerText = isMuted ? "Muted" : "Sound";
@@ -682,24 +784,8 @@ function shareOnWhatsApp(e) {
   if (e) { e.preventDefault(); e.stopPropagation(); }
   var appUrl = window.location.origin;
   var text = "🧸 *BalReels Kids* — Bachhon ke liye 100% Safe, Ad-Free Learning Shorts App!\n\nAbhi kholein: " + appUrl;
-
-  if (navigator.clipboard && navigator.clipboard.writeText) {
-    navigator.clipboard.writeText(text).catch(function() {});
-  }
-
-  if (navigator.share) {
-    navigator.share({title: "BalReels Kids", text: text, url: appUrl}).catch(function() {});
-    return;
-  }
-
-  var waLink = document.createElement("a");
-  waLink.href = "https://api.whatsapp.com/send?text=" + encodeURIComponent(text);
-  waLink.target = "_blank";
-  waLink.rel = "noopener noreferrer";
-  document.body.appendChild(waLink);
-  waLink.click();
-  document.body.removeChild(waLink);
-  showToast("📲 WhatsApp Share khul raha hai (Link Copied)!");
+  // Direct location navigation works with old APK shouldOverrideUrlLoading!
+  window.location.href = "https://api.whatsapp.com/send?text=" + encodeURIComponent(text);
 }
 
 var touchStartY = 0;
@@ -709,7 +795,9 @@ shield.addEventListener("touchend", function(e) {
   var dy = e.changedTouches[0].clientY - touchStartY;
   if (dy < -40) nextReel(false);
   else if (dy > 40) prevReel();
+  else if (Math.abs(dy) < 12) togglePlayPause();
 });
+shield.addEventListener("click", function(e) { if (e.pointerType === "mouse") togglePlayPause(); });
 
 function refreshPoolSilently() {
   fetch("/api/feed?t=" + Date.now())
@@ -735,7 +823,8 @@ function initApp() {
       }
       var lockEl = document.getElementById("lockOverlay");
       if (!currentSettings.is_enabled) {
-        pauseActiveIframe();
+        var _p = getActivePlayer();
+        if (_p && typeof _p.pauseVideo === "function") _p.pauseVideo();
         lockEl.style.display = "flex";
         lockEl.innerHTML = '<h2>⏸️ Abhi Videos Paused Hain</h2><p>Parents ne abhi screen time band rakha hai.<br>Chalu karne ke liye upar <b>🔒</b> button dabayein.</p>';
         return;
@@ -758,7 +847,7 @@ function startWatchTracker() {
   if (timerInterval) clearInterval(timerInterval);
   sessionSeconds = 0;
   timerInterval = setInterval(function() {
-    if (!currentSettings.is_enabled) return;
+    if (!currentSettings.is_enabled || isPaused) return;
     sessionSeconds += 10;
     fetch("/api/heartbeat", {
       method: "POST",
@@ -775,7 +864,8 @@ function startWatchTracker() {
     var limitMins = currentSettings.session_minutes;
     if (limitMins > 0 && sessionSeconds >= limitMins * 60) {
       clearInterval(timerInterval);
-      pauseActiveIframe();
+      var _p = getActivePlayer();
+      if (_p && typeof _p.pauseVideo === "function") _p.pauseVideo();
       var lockEl = document.getElementById("lockOverlay");
       lockEl.style.display = "flex";
       lockEl.innerHTML = '<h2>⏰ ' + limitMins + ' Minute Pure Ho Gaye!</h2><p>Parents ne jitna time set kiya tha wo pura ho gaya hai.<br>Dobara chalane ke liye upar <b>🔒</b> PIN dalein.</p>';
@@ -896,7 +986,7 @@ class BalReelsHandler(http.server.BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(raw)
         elif parsed.path == "/api/version":
-            self._send_json({"version": "10.0", "apk_url": os.getenv("APK_DOWNLOAD_URL", "")})
+            self._send_json({"version": "10.1", "apk_url": os.getenv("APK_DOWNLOAD_URL", "")})
         elif parsed.path == "/sw.js":
             raw = open("sw.js", "rb").read()
             self.send_response(200)
@@ -956,5 +1046,5 @@ if __name__ == "__main__":
     start_background_harvester(s["age_group"], s["topic_filter"])
     socketserver.TCPServer.allow_reuse_address = True
     with socketserver.TCPServer(("0.0.0.0", PORT), BalReelsHandler) as httpd:
-        print("▶ BalReels v10.0 (TubeMate Speed) LIVE!")
+        print("▶ BalReels v10.1 LIVE!")
         httpd.serve_forever()
